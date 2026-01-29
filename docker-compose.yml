@@ -1,0 +1,64 @@
+version: '3.8'
+
+services:
+  # Python FastAPI backend
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "8000:8000"
+    environment:
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - OPENAI_MODEL=${OPENAI_MODEL:-gpt-4-turbo}
+      - NOTION_API_KEY=${NOTION_API_KEY}
+      - NOTION_PEOPLE_DB_ID=${NOTION_PEOPLE_DB_ID}
+      - NOTION_PROJECTS_DB_ID=${NOTION_PROJECTS_DB_ID}
+      - NOTION_IDEAS_DB_ID=${NOTION_IDEAS_DB_ID}
+      - NOTION_INBOX_LOG_DB_ID=${NOTION_INBOX_LOG_DB_ID}
+      - WHATSAPP_BRIDGE_URL=http://bridge:3001
+      - WHATSAPP_BRIDGE_TOKEN=${BRIDGE_API_TOKEN}
+      - YOUR_WHATSAPP_NUMBER=${YOUR_WHATSAPP_NUMBER}
+      - PYTHON_API_PORT=8000
+      - NODE_BRIDGE_PORT=3001
+      - CONFIDENCE_THRESHOLD=${CONFIDENCE_THRESHOLD:-0.6}
+      - DAILY_SUMMARY_TIME=${DAILY_SUMMARY_TIME:-09:00}
+      - WEEKLY_SUMMARY_DAY=${WEEKLY_SUMMARY_DAY:-6}
+      - WEEKLY_SUMMARY_TIME=${WEEKLY_SUMMARY_TIME:-16:00}
+      - TIMEZONE=${TIMEZONE:-UTC}
+      - RATE_LIMIT_PER_MINUTE=${RATE_LIMIT_PER_MINUTE:-30}
+    volumes:
+      - ./logs:/app/logs
+      - ./app:/app/app
+    depends_on:
+      bridge:
+        condition: service_healthy
+    networks:
+      - secondbrain
+    restart: unless-stopped
+
+  # Node.js WhatsApp bridge with Chromium
+  bridge:
+    build:
+      context: ./whatsapp-bridge
+      dockerfile: Dockerfile
+    environment:
+      - PYTHON_API_URL=http://api:8000
+      - NODE_BRIDGE_PORT=3001
+      - BRIDGE_API_TOKEN=${BRIDGE_API_TOKEN}
+    volumes:
+      - ./whatsapp-bridge/.wwebjs_auth:/app/.wwebjs_auth
+      - ./whatsapp-bridge/.wwebjs_cache:/app/.wwebjs_cache
+    networks:
+      - secondbrain
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3001/status"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+networks:
+  secondbrain:
+    driver: bridge
